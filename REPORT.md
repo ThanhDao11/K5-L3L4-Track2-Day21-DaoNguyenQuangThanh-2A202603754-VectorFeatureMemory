@@ -70,23 +70,74 @@ Vì sao SLO đặt trên p99 chứ không phải trung bình: Trung bình che gi
 
 ## Phần C: lọc theo chi nhánh và RLS
 
-Bảng Phần C (`results/branch.csv`):
+Bảng Phần C (`results/branch.csv`, `k = 10`, `ef_search = 40`):
 
 | chi nhánh (tỉ lệ) | chế độ | fill | recall | p99 (ms) | `foreign_rows` | `plan` |
 |---|---|---:|---:|---:|---:|---|
-| _(điền)_ | _(điền)_ | _(điền)_ | _(điền)_ | _(điền)_ | _(điền)_ | _(điền)_ |
+| `branch=1` (9,78%) | `post-filter` | 0,392 | 0,3773 | 2,853 | 0 | `HNSW index scan` |
+| `branch=1` (9,78%) | `iterative-strict` | 1,000 | 0,9460 | 1,980 | 0 | `HNSW index scan` |
+| `branch=1` (9,78%) | `iterative-relaxed` | 1,000 | 0,9497 | 3,192 | 0 | `HNSW index scan` |
+| `branch=1` (9,78%) | `exact-btree` | 1,000 | 1,0000 | 19,952 | 0 | `btree bitmap + sort` |
+| `branch=1` (9,78%) | `rls` | 0,392 | 0,3773 | 4,919 | 0 | `HNSW index scan` |
+| `branch=1` (9,78%) | `rls-iterative` | 1,000 | 0,9460 | 7,282 | 0 | `HNSW index scan` |
+| `branch=1` (9,78%) | `qdrant` | 1,000 | 0,9933 | 8,349 | 0 | `qdrant filtered HNSW: 17605 points match, full_scan_threshold ~2560 vectors` |
+| `branch=18` (1,04%) | `post-filter` | 0,045 | 0,0443 | 2,351 | 0 | `HNSW index scan` |
+| `branch=18` (1,04%) | `iterative-strict` | 1,000 | 0,9310 | 10,461 | 0 | `HNSW index scan` |
+| `branch=18` (1,04%) | `iterative-relaxed` | 1,000 | 0,9637 | 8,007 | 0 | `HNSW index scan` |
+| `branch=18` (1,04%) | `exact-btree` | 1,000 | 1,0000 | 3,560 | 0 | `btree bitmap + sort` |
+| `branch=18` (1,04%) | `rls` | 0,045 | 0,0443 | 7,987 | 0 | `HNSW index scan` |
+| `branch=18` (1,04%) | `rls-iterative` | 1,000 | 0,9310 | 12,405 | 0 | `HNSW index scan` |
+| `branch=18` (1,04%) | `qdrant` | 1,000 | 1,0000 | 4,733 | 0 | `qdrant payload-index scan (exact): 1864 points match, full_scan_threshold ~2560 vectors` |
+| `branch=95` (0,20%) | `post-filter` | 1,000 | 1,0000 | 2,666 | 0 | `btree bitmap + sort` |
+| `branch=95` (0,20%) | `iterative-strict` | 1,000 | 1,0000 | 1,705 | 0 | `btree bitmap + sort` |
+| `branch=95` (0,20%) | `iterative-relaxed` | 1,000 | 1,0000 | 2,145 | 0 | `btree bitmap + sort` |
+| `branch=95` (0,20%) | `exact-btree` | 1,000 | 1,0000 | 3,616 | 0 | `btree bitmap + sort` |
+| `branch=95` (0,20%) | `rls` | 1,000 | 1,0000 | 6,332 | 0 | `btree bitmap + sort` |
+| `branch=95` (0,20%) | `rls-iterative` | 1,000 | 1,0000 | 5,044 | 0 | `btree bitmap + sort` |
+| `branch=95` (0,20%) | `qdrant` | 1,000 | 1,0000 | 4,218 | 0 | `qdrant payload-index scan (exact): 358 points match, full_scan_threshold ~2560 vectors` |
 
-- **C1.** Fill kỳ vọng tính tay (`ef_search` × tỉ lệ chi nhánh) so với số đo, và vì sao kiểm thử "0 dòng lạ" chưa đủ: _(điền)_
-- **C2.** Đường planner chọn ở chi nhánh nhỏ nhất, chi phí exact-btree ở chi nhánh 10%, luật chọn đường theo kích thước chi nhánh: _(điền)_
-- **C3.** `iterative-strict` so với `iterative-relaxed`, và vì sao phải sắp xếp lại bên ngoài: _(điền)_
-- **C4.** Kết quả `leak` (`results/leak-*.json`):
+- **C1.** Fill kỳ vọng tính tay (`ef_search` × tỉ lệ chi nhánh) so với số đo, và vì sao kiểm thử "0 dòng lạ" chưa đủ:
+  - **Tính tay so với số đo (`ef_search = 40`, $k = 10$):** Khi dùng HNSW lọc sau index (`post-filter` và `rls`), số ứng viên cùng chi nhánh kỳ vọng lọt qua là $40 \times \text{tỉ lệ chi nhánh}$, tương ứng $\text{fill kỳ vọng} = \min\left(1,\; \frac{40 \times \text{tỉ lệ chi nhánh}}{10}\right)$:
+    - `branch=1` (tỉ lệ `0,0978`): $40 \times 0,0978 = 3,912\text{ dòng} \Rightarrow \text{fill kỳ vọng} = \mathbf{0,3912}$, khớp sát số đo **`0,392`** (khiến `recall` tụt xuống `0,3773`).
+    - `branch=18` (tỉ lệ `0,0104` ~ 1%): $40 \times 0,0104 = 0,416\text{ dòng} \Rightarrow \text{fill kỳ vọng} = \mathbf{0,0416}$, khớp sát số đo **`0,045`** (khiến `recall` tụt xuống `0,0443`). Với `fill = 0,045`, giao dịch viên tại chi nhánh 1% chỉ thấy **trung bình 0,45 kết quả trên 10 kết quả yêu cầu** (tức phần lớn truy vấn bị thiếu nghiêm trọng hoặc không có hàng xóm nào để đối chiếu; lưu ý con số trung bình này chưa cho biết chính xác tỉ lệ truy vấn trả rỗng hoàn toàn).
+    - `branch=95` (tỉ lệ `0,0020`): nếu duyệt HNSW post-filter thì kỳ vọng chỉ được $40 \times 0,002 = 0,08\text{ dòng} \Rightarrow \text{fill kỳ vọng} = \mathbf{0,0080}$, nhưng thực tế số đo đạt **`1,000`** vì planner Postgres tự bỏ HNSW và chuyển sang `btree bitmap + sort` trên toàn bộ 358 dòng của chi nhánh này.
+  - **Vì sao kiểm thử "0 dòng lạ" (`foreign_rows = 0`) chưa đủ:** Tất cả các dòng `post-filter` và `rls` đều có `foreign_rows = 0`, tức **không quan sát thấy dòng ngoài chi nhánh trong các truy vấn đã đo**, nhưng hệ thống lại âm thầm trả thiếu kết quả (`fill = 0,045–0,392`) và làm sụp đổ chất lượng tìm kiếm (`recall = 0,0443–0,3773`). Kiểm thử đầy đủ cần kiểm tra đồng thời `foreign_rows = 0`, `fill = 1,0` và ngưỡng `recall`.
+- **C2.** Đường planner chọn ở chi nhánh nhỏ nhất, chi phí exact-btree ở chi nhánh 10%, luật chọn đường theo kích thước chi nhánh:
+  - **Chi nhánh nhỏ nhất (`branch=95`, 0,20% — ~358 dòng):** Planner chọn **`btree bitmap + sort`** (`Bitmap Index Scan` trên B-tree `branch_id` kết hợp sort khoảng cách chính xác) ở mọi chế độ Postgres, đạt `fill = 1,0`, `recall = 1,0` với p99 chỉ **1,705–6,332 ms**.
+  - **Chi nhánh ~10% (`branch=1`, 9,78% — ~17 605 dòng):** `exact-btree` (`btree bitmap + sort`) tốn tới **p99 = 19,952 ms** (p50 = 9,973 ms), chậm gấp **~6,2–10 lần** so với `iterative-strict` (p99 = 1,980 ms) và `iterative-relaxed` (p99 = 3,192 ms) trong phép đo một client.
+  - **Luật chọn đường theo kích thước chi nhánh (trong phạm vi các mức đã đo):** Ở hai chi nhánh nhỏ đã đo (`0,20%` và `1,04%`, p99 lần lượt `3,616 ms` và `3,560 ms`), **exact B-tree** là lựa chọn có bằng chứng tốt vì vừa đạt `recall = 1,0` vừa nhanh; còn ở chi nhánh lớn khoảng **10%** (`branch=1`), **HNSW kết hợp `iterative_scan`** có p99 thấp hơn rõ rệt so với exact B-tree trong phép đo một client.
+- **C3.** `iterative-strict` so với `iterative-relaxed`, và vì sao phải sắp xếp lại bên ngoài:
+  - **`iterative-strict` (`strict_order`) vs `iterative-relaxed` (`relaxed_order`):** Cả hai đều tiếp tục mở rộng duyệt đồ thị HNSW (tối đa tới `hnsw.max_scan_tuples`) cho đến khi thu đủ $k = 10$ dòng thỏa bộ lọc chi nhánh, đưa `fill` từ `0,045`/`0,392` lên `1,000` và `recall` lên `0,9310–0,9637`. `strict_order` duy trì thứ tự khoảng cách nghiêm ngặt trong lúc duyệt, còn `relaxed_order` nới lỏng thứ tự tạm thời khi quét đồ thị. Về độ trễ đo được (mỗi điểm mới đo một lượt), `iterative-relaxed` có p99 thấp hơn `iterative-strict` ở `branch=18` (**8,007 ms** so với **10,461 ms**) nhưng lại cao hơn ở `branch=1` (**3,192 ms** so với **1,980 ms**), nên chưa đủ cơ sở để kết luận `relaxed` luôn nhanh hơn.
+  - **Vì sao phải sắp xếp lại bên ngoài:** Do `relaxed_order` trả các ứng viên có thể lệch thứ tự khoảng cách chuẩn, câu truy vấn (`vlab/txstore.py`) đặt `LIMIT k` bên trong một CTE `MATERIALIZED` để giữ tập kết quả trung gian sau bước quét iterative, sau đó dùng `ORDER BY d + 0` ở truy vấn ngoài để sắp xếp lại theo khoảng cách các ứng viên đã lấy từ CTE.
+- **C4.** Kết quả `leak` (`results/leak-20261207-203708.json`):
 
 | phép thử | số dòng thấy | dòng chi nhánh khác | ý nghĩa |
 |---|---:|---:|---|
-| _(điền)_ | _(điền)_ | _(điền)_ | _(điền)_ |
+| `analyst + SET LOCAL branch` | 1 864 | 0 | Đường chuẩn an toàn: đặt ngữ cảnh chi nhánh cục bộ trong transaction, RLS lọc đúng dữ liệu của chi nhánh. |
+| `analyst, quên đặt branch` | 0 | 0 | Cơ chế fail-closed: thiếu `app.branch_id` thì policy đánh giá sai nên trả 0 dòng, không rò dữ liệu. |
+| `pool: request trước SET (session), request sau quên` | 17 605 | 17 605 | Rò rỉ chéo chi nhánh qua connection pool: `SET` mức session còn bám lại trên connection khi tái sử dụng. |
+| `view của superuser (security_invoker=false)` | 180 000 | 178 136 | Rò toàn bộ bảng: view mặc định chạy bằng quyền owner (superuser/BYPASSRLS) nên bỏ qua RLS. |
+| `view security_invoker=true` | 1 864 | 0 | Đã vá đường lách view: view chạy bằng quyền người gọi (`analyst`) nên RLS có hiệu lực. |
+| `hàm SECURITY DEFINER (top-k)` | 10 | 8 | Rò rỉ top-k toàn ngân hàng: hàm chạy bằng quyền owner nên tìm láng giềng trên toàn bộ 180 000 dòng. |
+| `hàm SECURITY INVOKER (top-k)` | 2 | 0 | Đã vá đường lách hàm: chạy bằng quyền người gọi nên không rò dòng chi nhánh khác (`fill = 0,2` do chưa bật iterative scan). |
+| `role BYPASSRLS (etl_job)` | 180 000 | 178 136 | Đúng thiết kế cho tiến trình ETL tổng hợp, nhưng là đặc quyền nhạy cảm cần kiểm soát chặt. |
 
-  Cách sửa và kiểm thử CI cho từng đường lách trong bốn đường ở docs/GUIDE.md mục 2.4: _(điền)_
-- **C5.** Cơ chế bắt buộc filter `branch_id` cho Qdrant và cái giá của nó: _(điền)_
+  **Cách sửa và kiểm thử CI cho từng đường lách trong bốn đường ở `docs/GUIDE.md` mục 2.4:**
+  1. **Connection pool (`SET` mức session bám lại):**
+     - *Cách sửa:* Chỉ dùng `SET LOCAL app.branch_id = '...'` trong phạm vi transaction (`BEGIN ... COMMIT`), kết hợp `RESET ALL` / `DISCARD ALL` ở lớp pooler khi trả kết nối về pool và cấm dùng `SET` mức session trong code ứng dụng.
+     - *Kiểm thử CI:* Chạy 2 request nối tiếp trên cùng 1 connection từ pool: request 1 đặt chi nhánh A, request 2 không đặt `branch_id` — assert request 2 trả về `0` dòng (`foreign_rows = 0`).
+  2. **View thường (`security_invoker = false`):**
+     - *Cách sửa:* Khai báo `WITH (security_invoker = true)` cho mọi view truy cập bảng có RLS, bật `FORCE ROW LEVEL SECURITY` trên bảng gốc và không để ứng dụng kết nối bằng superuser.
+     - *Kiểm thử CI:* Kiểm tra metadata `pg_class.reloptions` trong CI để fail nếu có view trên bảng nhạy cảm thiếu `security_invoker=true`, kèm test `SELECT` qua view dưới role `analyst` với `foreign_rows = 0`.
+  3. **Hàm `SECURITY DEFINER`:**
+     - *Cách sửa:* Dùng `SECURITY INVOKER` (mặc định); nếu bắt buộc dùng `SECURITY DEFINER`, phải cố định `SET search_path`, kiểm tra `current_setting('app.branch_id', true)` không rỗng (fail-closed) và lọc tường minh theo `branch_id` bên trong hàm.
+     - *Kiểm thử CI:* Quét `pg_proc` (`prosecdef = true`) để chặn các hàm `SECURITY DEFINER` ngoài danh sách duyệt và gọi thử dưới role `analyst` để xác nhận `foreign_rows = 0`.
+  4. **Role `BYPASSRLS`:**
+     - *Cách sửa:* Tách riêng role ứng dụng (`analyst` với `NOSUPERUSER NOBYPASSRLS`) khỏi role vận hành ETL (`etl_job`), chỉ cấp `BYPASSRLS` cho đúng service account ETL và bật audit log mọi phiên của role này.
+     - *Kiểm thử CI:* Truy vấn `pg_roles` (`rolbypassrls = true OR rolsuper = true`) trong CI và đối chiếu với allowlist được phê duyệt; fail nếu xuất hiện role lạ.
+- **C5.** Cơ chế bắt buộc filter `branch_id` cho Qdrant và cái giá của nó:
+  - **Cơ chế:** Tạo **payload index** cho `branch_id` **trước** khi nạp dữ liệu để Qdrant tự động chuyển đổi linh hoạt giữa filterable HNSW (khi số điểm khớp vượt `full_scan_threshold ~ 2560`, như `branch=1` với 17 605 điểm đạt `recall = 0,9933`, `p99 = 8,349 ms`) và quét payload index chính xác (khi số điểm khớp dưới ngưỡng, như `branch=18` có 1 864 điểm và `branch=95` có 358 điểm đều đạt `recall = 1,0000`); đồng thời chặn truy cập trực tiếp vào Qdrant, ép mọi truy vấn đi qua lớp dịch vụ/gateway tự động lấy `branch_id` từ danh tính phiên và tiêm bộ lọc `must: branch_id` (fail-closed nếu thiếu).
+  - **Cái giá:** Phải vận hành và đồng bộ thêm một hệ thống cơ sở dữ liệu tách rời ngoài PostgreSQL (dual-write/CDC, backup, giám sát); ngoài ra Qdrant không có RLS tích hợp theo role ở tầng DB nên bảo mật cô lập phụ thuộc hoàn toàn vào lớp wrapper ứng dụng, làm tăng rủi ro nếu có service nội bộ gọi thẳng vào Qdrant.
 
 ## Phần D: cuộc đua giờ cao điểm
 
