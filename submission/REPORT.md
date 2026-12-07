@@ -141,16 +141,16 @@ Bảng Phần C (`results/branch.csv`, `k = 10`, `ef_search = 40`):
 
 ## Phần D: cuộc đua giờ cao điểm
 
-Dòng leaderboard tốt nhất (`results/leaderboard.csv`) và `results/race-*.json` tương ứng: _(điền)_
+Dòng leaderboard của cấu hình đã chọn (`results/leaderboard.csv`) và `results/race-*.json` tương ứng: Dòng `team=2A202603754`, `engine=pg-vchordrq`, `params=probes=11` (`ts = 2026-12-07 21:54:28`), tương ứng tệp `results/race-2A202603754-pg-vchordrq-20261207-215428.json`. Lượt này đạt **1 474,1 QPS**, **recall@10 = 0,9197**, **p99 = 30,65 ms**, **0 lỗi** (`errors = 0`) và **0 ghost hit** (`ghosts = 0`); ghi nhận **`slo_met = False`**, **`failed = p99`**, **`score = 0`** (1 474,1 QPS là thông lượng đo được, còn điểm đua bằng 0 vì p99 = 30,65 ms vượt ngưỡng SLO 25 ms).
 
-`insert_lag_p99_s`: _(điền)_ · `erasure_lag_p99_s`: _(điền)_ · `write_ratio`: _(điền)_
+`insert_lag_p99_s`: **0,101 s** · `erasure_lag_p99_s`: **0,080 s** · `write_ratio`: **0,996** (99,6%)
 
 Năm câu giải thích, mỗi câu dẫn số đo Phần A–C:
-1. _(điền)_
-2. _(điền)_
-3. _(điền)_
-4. _(điền)_
-5. _(điền)_
+1. **Phần A (`results/ramp.csv`):** Đoạn **`8 → 16` client** trên `pg-hnsw` (`ef_search=40`) chính là **mốc vượt SLO**, khi QPS tăng từ **1 356,4** lên **1 665,7 QPS** nhưng **p99 tăng từ 23,76 ms lên 27,57 ms** (vượt ngưỡng 25 ms, ngay trước vùng đầu gối bão hòa QPS ở `16 → 32` client). Do đó bài đua ở mức `conc = 16` kèm ghi/xóa đồng thời là vùng biên dễ vượt trần 25 ms.
+2. **Phần B (`results/sweep.csv`):** Trên đường cong `pg-vchordrq` (`conc = 8`), tăng `probes` giúp tăng recall nhưng đánh đổi bằng QPS và p99: `probes=10` đạt `recall = 0,8998` (sát dưới mốc 0,90) với **1 490,0 QPS** và **p99 = 15,00 ms**, còn `probes=20` đạt `recall = 0,9523` nhưng QPS giảm xuống **1 031,8 QPS** và **p99 = 23,98 ms**. Khi tăng nhẹ lên `probes=11`, kết quả đo thực tế trong `results/race-2A202603754-pg-vchordrq-20261207-215428.json` đạt `recall_after_churn = 0,9197` (vượt ngưỡng 0,90) với **1 474,1 QPS**.
+3. **Phần C (`results/branch.csv` và `results/leak-20261207-203708.json`):** Lọc sau index trên HNSW (`post-filter` / `rls`) làm `fill` tụt xuống **0,392** ở chi nhánh ~10% (`branch=1`) và **0,045** ở chi nhánh ~1% (`branch=18`), trong khi bật `iterative-strict` / `rls-iterative` khôi phục `fill = 1,000` (`recall = 0,9310–0,9460`), và tất cả các phép thử hợp lệ (gồm cả `analyst + SET LOCAL branch` và `analyst, quên đặt branch`) đều có **`foreign_rows = 0`**. Lưu ý phạm vi bằng chứng: bài `race` chỉ đo hiệu năng, độ tươi và xóa dưới tải hỗn hợp chứ **không đo rò rỉ chéo chi nhánh**, nên yêu cầu cô lập chi nhánh vẫn dựa trên kiểm thử Phần C và cơ chế RLS/policy ở tầng DB.
+4. **So sánh hai lượt chính thức (`pg-vchordrq` vs `qd-int8` trong `results/leaderboard.csv`):** Hai lượt trượt hai tiêu chí khác nhau: `qd-int8` (`ef=32`, tệp `results/race-2A202603754-qd-int8-20261207-215316.json`) đạt `p99 = 22,69 ms ≤ 25 ms` và `1 636,6 QPS` nhưng trượt **`failed = no_errors`** vì ghi nhận **15 lỗi** với mẫu lỗi là client sẵn sàng sau khi cửa sổ đo bắt đầu (bên cạnh 6 lỗi ở `ef=64` và 2 lỗi ở `ef=256` trong `sweep.csv`), trong khi `pg-vchordrq` (`probes=11`) đạt **0 lỗi**, **0 ghost hit**, `recall = 0,9197` và chiếm ít RAM/dung lượng hơn (**580,3 MB** RAM, **394,4 MB** đĩa so với **812,8 MB** RAM, **755,0 MB** đĩa của `qd-int8`), chỉ vượt ngưỡng p99 **5,65 ms** (**30,65 ms** so với 25 ms).
+5. **Giới hạn của lựa chọn (`5/6` tiêu chí đạt):** Cấu hình `pg-vchordrq` (`probes=11`) mới đạt **5/6** điều kiện SLO (`recall`, `no_errors`, `no_ghosts`, `fresh`, `writes_kept_up`) và trượt **`p99`** (`30,65 ms > 25 ms`, trong đó cửa sổ 5 giây đầu `t_s = 0,0` có `p99 = 119,99 ms` và toàn bộ các cửa sổ sau cũng đều trên 25 ms, dao động `25,75–35,74 ms`), nên **chưa thể kết luận hệ thống đạt đủ SLO**.
 
 ## Phần E: memo kiến trúc cho hội đồng rủi ro (tối đa 1 trang)
 
